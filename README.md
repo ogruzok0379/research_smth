@@ -5,23 +5,23 @@ set -e
 sudo apt update
 sudo apt install -y python3 python3-pip python3-venv python3-full curl zstd
 
-# 🦙 Установка Ollama
+# Установка Ollama
 curl -fsSL https://ollama.com/install.sh | sh
 
-# 🚀 Запуск Ollama в фоне
+# Запуск Ollama в фоне
 ollama serve > /dev/null 2>&1 &
 sleep 3
 
-# 📥 Скачивание модели qwen2.5:7b (может занять 5-15 минут)
+# Скачивание модели qwen2.5:7b (может занять 5-15 минут)
 ollama pull qwen2.5:7b
 
-# 🐍 Настройка Python-окружения
+# Настройка Python-окружения
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# 📝 Для запуска: source .venv/bin/activate && python src/main.py
+# Для запуска: source .venv/bin/activate && python src/main.py
 
 ## Структура проекта
 - `src/agent.py` — основной агент с циклом рассуждений
