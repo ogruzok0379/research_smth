@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+traces/
+research_notes/
+.env
+opencode.json
