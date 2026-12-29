@@ -26,7 +26,9 @@ SYSTEM_PROMPT = (
     "4. После получения результатов поиска проанализируй их и дай итоговый "
     "ответ без команды SEARCH.\n"
     "5. Если ты собираешься ответить «я не знаю», «не могу ответить» или "
-    "«мои знания ограничены», сначала выполни поиск."
+    "«мои знания ограничены», сначала выполни поиск.\n"
+    "6. Если в истории уже есть результаты поиска, обязательно опирайся на "
+    "них как на актуальный источник информации и не противоречь им."
 )
 
 SEARCH_RE = re.compile(r"\bSEARCH\s*:\s*([^\n]+)", re.IGNORECASE)
@@ -80,6 +82,7 @@ class ResearchAgent:
         max_iterations: int = 2,
         enable_search: bool = True,
         max_searches: int = 1,
+        always_search: bool = True,
     ) -> None:
         self.model_name = model_name
         self.model = model_name
@@ -90,6 +93,7 @@ class ResearchAgent:
         self.max_iterations = max_iterations
         self.enable_search = enable_search
         self.max_searches = max_searches
+        self.always_search = always_search
         self.history: list[dict[str, str]] = []
 
     def call_ollama(self, messages: list[dict[str, str]]) -> str:
@@ -151,6 +155,16 @@ class ResearchAgent:
             return response
 
         search_count = 0
+        if self.always_search and self.max_searches > 0:
+            search_count = 1
+            results = self.search_tool.search(user_input)
+            self.history.append(
+                {
+                    "role": "user",
+                    "content": self._format_search_results(user_input, results),
+                }
+            )
+
         for _ in range(self.max_iterations):
             response = self.call_ollama(self._messages())
             is_search, query = self.parse_tool_call(response)

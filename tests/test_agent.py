@@ -81,9 +81,33 @@ def test_parse_tool_call_returns_false_for_empty_search() -> None:
     assert value == text
 
 
+def test_run_always_searches_before_answering() -> None:
+    search_tool = MagicMock()
+    search_tool.search.return_value = [
+        {
+            "title": "soupsieve",
+            "url": "https://pypi.org/project/soupsieve/",
+            "snippet": "Last version: 2.1.1",
+        }
+    ]
+    agent = ResearchAgent(search_tool=search_tool)
+    with patch.object(
+        agent,
+        "call_ollama",
+        return_value="Актуальная версия soupsieve — 2.1.1.",
+    ) as call_ollama:
+        answer = agent.run("Какая последняя версия soupsieve?")
+
+    assert answer == "Актуальная версия soupsieve — 2.1.1."
+    search_tool.search.assert_called_once_with("Какая последняя версия soupsieve?")
+    call_ollama.assert_called_once()
+    messages = call_ollama.call_args.args[0]
+    assert any("2.1.1" in message["content"] for message in messages)
+
+
 def test_run_does_not_search_for_regular_answer() -> None:
     search_tool = MagicMock()
-    agent = ResearchAgent(search_tool=search_tool)
+    agent = ResearchAgent(search_tool=search_tool, always_search=False)
     with patch.object(agent, "call_ollama", return_value="Привет!") as call_ollama:
         answer = agent.run("Привет")
 
@@ -97,7 +121,7 @@ def test_run_searches_once_and_returns_final_answer() -> None:
     search_tool.search.return_value = [
         {"title": "Погода", "url": "https://example.com", "snippet": "Солнечно"}
     ]
-    agent = ResearchAgent(search_tool=search_tool)
+    agent = ResearchAgent(search_tool=search_tool, always_search=False)
     with patch.object(
         agent,
         "call_ollama",
@@ -113,7 +137,9 @@ def test_run_searches_once_and_returns_final_answer() -> None:
 def test_run_does_not_repeat_search_after_limit() -> None:
     search_tool = MagicMock()
     search_tool.search.return_value = []
-    agent = ResearchAgent(search_tool=search_tool, max_iterations=2)
+    agent = ResearchAgent(
+        search_tool=search_tool, max_iterations=2, always_search=False
+    )
     with patch.object(
         agent,
         "call_ollama",
@@ -142,7 +168,7 @@ def test_run_searches_when_model_reports_uncertainty() -> None:
     search_tool.search.return_value = [
         {"title": "Дата", "url": "https://example.com", "snippet": "29 декабря 2026"}
     ]
-    agent = ResearchAgent(search_tool=search_tool)
+    agent = ResearchAgent(search_tool=search_tool, always_search=False)
     with patch.object(
         agent,
         "call_ollama",
@@ -160,7 +186,7 @@ def test_run_searches_when_model_reports_uncertainty_in_english() -> None:
     search_tool.search.return_value = [
         {"title": "Result", "url": "https://example.com", "snippet": "Details"}
     ]
-    agent = ResearchAgent(search_tool=search_tool)
+    agent = ResearchAgent(search_tool=search_tool, always_search=False)
     with patch.object(
         agent,
         "call_ollama",
