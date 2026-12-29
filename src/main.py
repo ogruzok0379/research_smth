@@ -1,10 +1,35 @@
-
+import importlib.util
+import os
 import sys
-sys.path.insert(0, '.')
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+_REQUIRED_MODULES = ("bs4", "requests")
+_missing = [name for name in _REQUIRED_MODULES if importlib.util.find_spec(name) is None]
+if _missing:
+    _venv_python = ROOT / ".venv" / "bin" / "python"
+    if (
+        _venv_python.exists()
+        and os.path.abspath(sys.executable) != str(_venv_python)
+    ):
+        os.execv(
+            str(_venv_python),
+            [str(_venv_python), str(Path(__file__).resolve()), *sys.argv[1:]],
+        )
+    raise SystemExit(
+        "Не установлены зависимости: "
+        f"{', '.join(_missing)}. "
+        "Активируйте .venv и установите requirements.txt: "
+        "source .venv/bin/activate && pip install -r requirements.txt"
+    )
 
 from src.agent import ResearchAgent
 
-def main():
+
+def main() -> None:
     print("=" * 60)
     print("🚀 Research Buddy — ваш персональный исследователь")
     print("=" * 60)

@@ -11,11 +11,55 @@ from tools import SearchResult, WebSearchTool
 
 SYSTEM_PROMPT = (
     "Ты — исследователь, который отвечает на вопросы пользователя, "
-    "используя знания и поиск в интернете. "
-    "Если тебе не хватает информации, ты можешь выполнить поиск, "
-    "ответив строго одной строкой в формате: SEARCH: поисковый запрос. "
-    "После получения результатов поиска проанализируй их и дай итоговый ответ "
-    "без команды SEARCH, если поиск больше не нужен."
+    "используя свои знания и при необходимости поиск в интернете.\n"
+    "Правила:\n"
+    "1. Отвечай напрямую, без поиска, только на приветствия, благодарности, "
+    "small talk и вопросы, в ответе на которые ты полностью уверен (например, "
+    "базовые знания и программирование).\n"
+    "2. Обязательно используй поиск, если нужны свежие или неизвестные тебе "
+    "факты (новости, погода, курсы, события, точные даты), если ты не уверен "
+    "в ответе или пользователь просит найти информацию в интернете. Лучше "
+    "выполнить поиск, чем выдумать факт.\n"
+    "3. Если нужен поиск, ответ должен состоять ТОЛЬКО из одной строки "
+    "формата: SEARCH: поисковый запрос. Не добавляй пояснений, рассуждений "
+    "или текста до и после этой строки.\n"
+    "4. После получения результатов поиска проанализируй их и дай итоговый "
+    "ответ без команды SEARCH.\n"
+    "5. Если ты собираешься ответить «я не знаю», «не могу ответить» или "
+    "«мои знания ограничены», сначала выполни поиск."
+)
+
+SEARCH_RE = re.compile(r"\bSEARCH\s*:\s*([^\n]+)", re.IGNORECASE)
+
+UNCERTAINTY_MARKERS = (
+    "не знаю",
+    "не уверен",
+    "не уверена",
+    "не имею информации",
+    "не имею доступа",
+    "нет информации",
+    "нет данных",
+    "не располагаю",
+    "не могу ответить",
+    "не могу дать",
+    "не могу проверить",
+    "не могу найти",
+    "мои знания",
+    "знания ограничены",
+    "ограничен знаниями",
+    "не обладаю информацией",
+    "у меня нет данных",
+    "i don't know",
+    "i do not know",
+    "i'm not sure",
+    "i am not sure",
+    "i don't have",
+    "i do not have",
+    "i cannot answer",
+    "cannot access",
+    "no access to",
+    "my knowledge",
+    "as an ai",
 )
 
 DEFAULT_MODEL = "qwen2.5:14b"
@@ -34,6 +78,8 @@ class ResearchAgent:
         ollama_url: str = DEFAULT_OLLAMA_URL,
         timeout: float = 60.0,
         max_iterations: int = 2,
+        enable_search: bool = True,
+        max_searches: int = 1,
     ) -> None:
         self.model_name = model_name
         self.model = model_name
@@ -42,6 +88,8 @@ class ResearchAgent:
         self.ollama_url = ollama_url
         self.timeout = timeout
         self.max_iterations = max_iterations
+        self.enable_search = enable_search
+        self.max_searches = max_searches
         self.history: list[dict[str, str]] = []
 
     def call_ollama(self, messages: list[dict[str, str]]) -> str:
@@ -65,15 +113,22 @@ class ResearchAgent:
         return str(content)
 
     def parse_tool_call(self, response: str) -> tuple[bool, str]:
-        """Распознать команду SEARCH: в ответе модели."""
-        stripped = response.strip()
-        if stripped.startswith("SEARCH:"):
-            query = stripped[len("SEARCH:") :].strip()
-            return True, query
-        return False, response
+        """Распознать команду SEARCH: в любом месте ответа модели."""
+        match = SEARCH_RE.search(response)
+        if match is None:
+            return False, response
+        query = match.group(1).strip().strip("\"'`").strip()
+        if not query:
+            return False, response
+        return True, query
 
     def _messages(self) -> list[dict[str, str]]:
         return [{"role": "system", "content": SYSTEM_PROMPT}, *self.history]
+
+    @staticmethod
+    def _looks_uncertain(response: str) -> bool:
+        lowered = response.lower()
+        return any(marker in lowered for marker in UNCERTAINTY_MARKERS)
 
     @staticmethod
     def _format_search_results(query: str, results: list[SearchResult]) -> str:
@@ -87,20 +142,57 @@ class ResearchAgent:
         return "\n".join(lines)
 
     def run(self, user_input: str) -> str:
-        """Основной цикл агента: модель ↔ поиск, не более max_iterations поисков."""
+        """Основной цикл агента: модель ↔ поиск с ограничением числа поисков."""
         self.history.append({"role": "user", "content": user_input})
 
+        if not self.enable_search:
+            response = self.call_ollama(self._messages())
+            self.history.append({"role": "assistant", "content": response})
+            return response
+
+        search_count = 0
         for _ in range(self.max_iterations):
             response = self.call_ollama(self._messages())
-            is_search, value = self.parse_tool_call(response)
-            if not is_search:
+            is_search, query = self.parse_tool_call(response)
+            uncertain = not is_search and self._looks_uncertain(response)
+            if not is_search and not uncertain:
                 self.history.append({"role": "assistant", "content": response})
                 return response
 
+            if search_count >= self.max_searches:
+                self.history.append({"role": "assistant", "content": response})
+                self.history.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Лимит поисков исчерпан. Ответь на вопрос, "
+                            "используя уже полученные результаты, без команды SEARCH."
+                        ),
+                    }
+                )
+                break
+
+            search_count += 1
             self.history.append({"role": "assistant", "content": response})
-            results = self.search_tool.search(value)
+            if is_search:
+                search_query = query
+            else:
+                search_query = user_input
+                self.history.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Ты не уверен в ответе. Выполни поиск по запросу "
+                            "пользователя и ответь, опираясь на результаты."
+                        ),
+                    }
+                )
+            results = self.search_tool.search(search_query)
             self.history.append(
-                {"role": "user", "content": self._format_search_results(value, results)}
+                {
+                    "role": "user",
+                    "content": self._format_search_results(search_query, results),
+                }
             )
 
         final_response = self.call_ollama(self._messages())
