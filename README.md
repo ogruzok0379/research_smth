@@ -1,3 +1,4 @@
+git clone https://github.com/ogruzok0379/research_smth
 #!/bin/bash
 set -e
 
