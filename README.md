@@ -1,5 +1,5 @@
-git clone https://github.com/ogruzok0379/research_smth
 #!/bin/bash
+git clone https://github.com/ogruzok0379/research_smth
 set -e
 
 # Установка системных зависимостей
