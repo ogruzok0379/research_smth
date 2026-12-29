@@ -12,8 +12,8 @@ curl -fsSL https://ollama.com/install.sh | sh
 ollama serve > /dev/null 2>&1 &
 sleep 3
 
-# Скачивание модели qwen2.5:7b (может занять 5-15 минут)
-ollama pull qwen2.5:7b
+# Скачивание модели qwen2.5:14b (может занять 5-15 минут)
+ollama pull qwen2.5:14b
 
 # Настройка Python-окружения
 python3 -m venv .venv
