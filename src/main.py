@@ -31,9 +31,10 @@ from src.agent import ResearchAgent
 
 def main() -> None:
     print("=" * 60)
-    print("🚀 Research Buddy — ваш персональный исследователь")
+    print("Теперь оно ищет в интернете")
+    print("Можете спросить что-то")
     print("=" * 60)
-    print("Введите тему для изучения (или 'exit' для выхода)\n")
+    print("('exit' для выхода)\n")
     
     agent = ResearchAgent()
     
@@ -42,29 +43,26 @@ def main() -> None:
             user_input = input("\n👤 Вы: ").strip()
             
             if user_input.lower() in ['exit', 'quit', 'выход']:
-                print("👋 До свидания!")
+                print("Пока")
                 break
             
             if not user_input:
                 continue
             
-            print("\n🤖 Агент думает...")
+            print("\nОНО думает...")
             response = agent.run(user_input)
             
-            print("\n" + "=" * 60)
-            print("🤖 Агент:")
             print("=" * 60)
             print(response)
             
             # Сохраняем результат
             agent.save_research(user_input, response)
-            print("\n💾 Результат сохранен в research_notes/")
             
         except KeyboardInterrupt:
-            print("\n\n👋 Прервано пользователем")
+            print("\n\nПрервано пользователем")
             break
         except Exception as e:
-            print(f"\n❌ Ошибка: {e}")
+            print(f"\nОшибка: {e}")
 
 if __name__ == "__main__":
     main()
